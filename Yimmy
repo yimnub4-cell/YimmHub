@@ -1,0 +1,280 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "Yimm Hub",
+   Icon = 0,
+   LoadingTitle = "Yimm Gwanteng",
+   LoadingSubtitle = "by Yimm",
+   ConfigurationSaving = { Enabled = true, FolderName = nil, FileName = "Big Hub" },
+   KeySystem = false
+})
+
+-- GLOBAL SETTINGS
+getgenv().Highlight_Enabled = false
+getgenv().Highlight_Color = Color3.fromRGB(255, 0, 0)
+getgenv().Nametags_Enabled = false
+getgenv().Health_Enabled = false
+getgenv().Aimbot_Enabled = false
+getgenv().Triggerbot_Enabled = false
+getgenv().Aimbot_Smoothing = 0.15 
+getgenv().FOV_Visible = false
+getgenv().FOV_Radius = 150
+getgenv().Target_Bone = "Head"
+getgenv().WalkSpeed_Value = 16
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+local RunService = game:GetService("RunService")
+
+-- FOV CIRCLE
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 1
+FOVCircle.Color = Color3.fromRGB(255, 255, 255)
+FOVCircle.Transparency = 0.7
+FOVCircle.Visible = getgenv().FOV_Visible
+FOVCircle.Radius = getgenv().FOV_Radius
+
+-- VISUALS LOGIC
+local function applyVisuals(character, player)
+    if not character or not player or player == LocalPlayer then return end
+    local head = character:WaitForChild("Head", 5)
+    local hrp = character:WaitForChild("HumanoidRootPart", 5)
+    local hum = character:WaitForChild("Humanoid", 5)
+    if not head or not hrp or not hum then return end
+
+    local highlight = character:FindFirstChild("PlayerHighlight")
+    if not highlight then
+        highlight = Instance.new("Highlight")
+        highlight.Name = "PlayerHighlight"
+        highlight.Parent = character
+    end
+    highlight.FillColor = getgenv().Highlight_Color
+    highlight.Enabled = getgenv().Highlight_Enabled
+
+    local sideGui = hrp:FindFirstChild("SideHealthGui")
+    if not sideGui then
+        sideGui = Instance.new("BillboardGui")
+        sideGui.Name = "SideHealthGui"
+        sideGui.Size = UDim2.new(0, 4, 0, 45)
+        sideGui.Adornee = hrp
+        sideGui.AlwaysOnTop = true
+        sideGui.ExtentsOffset = Vector3.new(-2.5, 0, 0)
+        sideGui.Parent = hrp
+
+        local bg = Instance.new("Frame")
+        bg.Name = "Background"
+        bg.Size = UDim2.new(1, 0, 1, 0)
+        bg.BackgroundColor3 = Color3.new(0, 0, 0)
+        bg.BorderSizePixel = 0
+        bg.Parent = sideGui
+
+        local bar = Instance.new("Frame")
+        bar.Name = "Bar"
+        bar.Size = UDim2.new(1, 0, 1, 0)
+        bar.Position = UDim2.new(0, 0, 1, 0)
+        bar.AnchorPoint = Vector2.new(0, 1)
+        bar.BackgroundColor3 = Color3.new(0, 1, 0)
+        bar.BorderSizePixel = 0
+        bar.Parent = bg
+    end
+    sideGui.Enabled = getgenv().Health_Enabled
+    local healthRatio = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
+    sideGui.Background.Bar.Size = UDim2.new(1, 0, healthRatio, 0)
+    sideGui.Background.Bar.BackgroundColor3 = Color3.fromRGB(255, 0, 0):Lerp(Color3.fromRGB(0, 255, 0), healthRatio)
+
+    local nameGui = head:FindFirstChild("NameGui")
+    if not nameGui then
+        nameGui = Instance.new("BillboardGui")
+        nameGui.Name = "NameGui"
+        nameGui.Size = UDim2.new(0, 100, 0, 20)
+        nameGui.Adornee = head
+        nameGui.AlwaysOnTop = true
+        nameGui.StudsOffset = Vector3.new(0, 2, 0)
+        nameGui.Parent = head
+
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, 0, 1, 0)
+        label.BackgroundTransparency = 1
+        label.Text = player.DisplayName
+        label.TextColor3 = Color3.new(1, 1, 1)
+        label.Font = Enum.Font.SourceSansBold
+        label.TextSize = 14
+        label.Parent = nameGui
+    end
+    nameGui.Enabled = getgenv().Nametags_Enabled
+end
+
+-- COMBAT UTILS
+local function getClosestPlayer()
+    local closestPlayer = nil
+    local shortestDistance = getgenv().FOV_Radius
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local hum = player.Character:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local screenPos, onScreen = Camera:WorldToViewportPoint(player.Character.HumanoidRootPart.Position)
+                if onScreen then
+                    local dist = (Vector2.new(Mouse.X, Mouse.Y) - Vector2.new(screenPos.X, screenPos.Y)).Magnitude
+                    if dist < shortestDistance then
+                        closestPlayer = player
+                        shortestDistance = dist
+                    end
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+-- TRIGGERBOT LOGIC
+local function checkTriggerbot()
+    if not getgenv().Triggerbot_Enabled then return end
+    
+    local target = Mouse.Target
+    if target and target.Parent then
+        local character = target.Parent
+        if not character:FindFirstChild("Humanoid") then
+            character = target.Parent.Parent
+        end
+        
+        local targetPlayer = Players:GetPlayerFromCharacter(character)
+        if targetPlayer and targetPlayer ~= LocalPlayer then
+            local hum = character:FindFirstChild("Humanoid")
+            if hum and hum.Health > 0 then
+                mouse1click()
+            end
+        end
+    end
+end
+
+-- RENDER LOOP
+RunService.RenderStepped:Connect(function()
+    FOVCircle.Position = Vector2.new(Mouse.X, Mouse.Y + 36)
+    FOVCircle.Visible = getgenv().FOV_Visible
+    FOVCircle.Radius = getgenv().FOV_Radius
+
+    if getgenv().Aimbot_Enabled then
+        local target = getClosestPlayer()
+        if target and target.Character then
+            local part = target.Character:FindFirstChild(getgenv().Target_Bone)
+            if part then
+                Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, part.Position), getgenv().Aimbot_Smoothing)
+            end
+        end
+    end
+    
+    checkTriggerbot()
+    
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = getgenv().WalkSpeed_Value
+    end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player.Character then applyVisuals(player.Character, player) end
+    end
+end)
+
+-- UI TABS
+local CombatTab = Window:CreateTab("🏠 Combat", 4483362458) 
+local VisualsTab = Window:CreateTab("👁️ Visuals", 4483362458) 
+
+-- COMBAT TAB
+CombatTab:CreateSection("Aimbot & FOV")
+
+local AimToggle = CombatTab:CreateToggle({
+   Name = "Enable Aimbot & FOV",
+   CurrentValue = false,
+   Callback = function(Value) 
+       getgenv().Aimbot_Enabled = Value
+       getgenv().FOV_Visible = Value
+   end,
+})
+
+local lastToggle = 0
+CombatTab:CreateKeybind({
+   Name = "Aimbot Keybind (V)",
+   CurrentKeybind = "V",
+   Callback = function() 
+       if tick() - lastToggle > 0.2 then
+           lastToggle = tick()
+           local NewState = not getgenv().Aimbot_Enabled
+           getgenv().Aimbot_Enabled = NewState
+           getgenv().FOV_Visible = NewState
+           AimToggle:Set(NewState) 
+       end
+   end,
+})
+
+CombatTab:CreateSection("Triggerbot")
+
+CombatTab:CreateToggle({
+   Name = "Auto Shoot (Toggle Only)",
+   CurrentValue = false,
+   Callback = function(Value) getgenv().Triggerbot_Enabled = Value end,
+})
+
+CombatTab:CreateSection("Aimbot Settings")
+
+CombatTab:CreateDropdown({
+   Name = "Target Bone",
+   Options = {"Head", "Torso"},
+   CurrentOption = {"Head"},
+   Callback = function(Options) getgenv().Target_Bone = Options[1] == "Torso" and "HumanoidRootPart" or "Head" end,
+})
+
+CombatTab:CreateSlider({
+   Name = "Smoothness",
+   Range = {0.01, 0.5},
+   Increment = 0.01,
+   CurrentValue = 0.15,
+   Callback = function(Value) getgenv().Aimbot_Smoothing = Value end,
+})
+
+CombatTab:CreateSlider({
+   Name = "FOV Radius",
+   Range = {50, 800},
+   Increment = 10,
+   CurrentValue = 150,
+   Callback = function(Value) getgenv().FOV_Radius = Value end,
+})
+
+-- VISUALS & MOVEMENT TAB
+VisualsTab:CreateSection("Movement")
+
+VisualsTab:CreateSlider({
+   Name = "WalkSpeed",
+   Range = {16, 250},
+   Increment = 1,
+   CurrentValue = 16,
+   Callback = function(Value) getgenv().WalkSpeed_Value = Value end,
+})
+
+VisualsTab:CreateSection("ESP Options")
+
+VisualsTab:CreateToggle({
+   Name = "Chams (Highlights)",
+   CurrentValue = false,
+   Callback = function(Value) getgenv().Highlight_Enabled = Value end,
+})
+
+VisualsTab:CreateToggle({
+   Name = "Display Names",
+   CurrentValue = false,
+   Callback = function(Value) getgenv().Nametags_Enabled = Value end,
+})
+
+VisualsTab:CreateToggle({
+   Name = "Side Health Bars",
+   CurrentValue = false,
+   Callback = function(Value) getgenv().Health_Enabled = Value end,
+})
+
+VisualsTab:CreateSection("Color Settings")
+
+VisualsTab:CreateColorPicker({
+    Name = "Visuals Color",
+    Color = Color3.fromRGB(255, 0, 0),
+    Callback = function(Value) getgenv().Highlight_Color = Value end
+})
